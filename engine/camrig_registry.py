@@ -89,8 +89,8 @@ def validate_shot_spec(
             errors.append(f"elevation_deg={el} outside allowed range [{el_lo}, {el_hi}]")
 
     motion = dict(spec.get("motion") or {})
-    move_type = motion.get("move_type", "STATIC")
     allowed_moves = preset["motion_policy"]["allowed_moves"]
+    move_type = motion.get("move_type", allowed_moves[0])
     if move_type not in allowed_moves:
         errors.append(f"move_type={move_type!r} not allowed for {preset_id}. Allowed: {allowed_moves}")
 

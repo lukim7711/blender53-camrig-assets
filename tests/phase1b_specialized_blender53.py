@@ -77,7 +77,6 @@ def add_box(
 
 
 def add_open_inward_shell_room(scene: bpy.types.Scene, name: str, size: tuple[float, float, float]) -> bpy.types.Object:
-    """Create a non-manifold single-sided open-top room box with normals pointing INWARD."""
     mesh = bpy.data.meshes.new(f"{name}_Mesh")
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
@@ -272,6 +271,7 @@ def run_s10_cabin_pov(results: list[dict], failures: list[str]) -> None:
             "pov_socket_local": [-0.32, -0.05, 1.12],
             "pov_anchor": "Steering_Wheel",
             "lens_mm": 24.0,
+            "motion": {"move_type": "FOLLOW_SOCKET"},
             "frame_start": 1,
             "frame_end": 24,
             "resolution": res,
@@ -297,18 +297,20 @@ def main() -> None:
     results: list[dict] = []
     failures: list[str] = []
 
-    run_s4_arch_2pt(results, failures)
-    run_s5_relational_ots(results, failures)
-    run_s6_zenith_pole(results, failures)
-    run_s9_single_mesh_and_glass(results, failures)
-    run_s10_cabin_pov(results, failures)
+    try:
+        run_s4_arch_2pt(results, failures)
+        run_s5_relational_ots(results, failures)
+        run_s6_zenith_pole(results, failures)
+        run_s9_single_mesh_and_glass(results, failures)
+        run_s10_cabin_pov(results, failures)
+    finally:
+        report_path = out_dir / "phase1b_report.json"
+        report_path.write_text(
+            json.dumps({"runtime": runtime, "total": len(results), "failed": len(failures), "cases": results}, indent=2),
+            encoding="utf-8",
+        )
+        print(f"[PHASE1B] Summary: {len(results) - len(failures)}/{len(results)} PASSED. Report: {report_path}")
 
-    report_path = out_dir / "phase1b_report.json"
-    report_path.write_text(
-        json.dumps({"runtime": runtime, "total": len(results), "failed": len(failures), "cases": results}, indent=2),
-        encoding="utf-8",
-    )
-    print(f"[PHASE1B] Summary: {len(results) - len(failures)}/{len(results)} PASSED. Report: {report_path}")
     if failures:
         raise AssertionError("Phase 1B failures:\n  - " + "\n  - ".join(failures))
 

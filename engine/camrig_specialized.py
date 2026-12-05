@@ -36,24 +36,29 @@ def measure_zenith_up_step_deg(
     """
     Sweep elevation across zenith (e.g. 75 -> 90 -> 105 deg) and test a yaw orbit
     to verify zero 180-deg Track-To flip and zero UP_POLE spin.
-    Returns maximum consecutive camera +Y up-vector angular step (degrees).
+    Returns maximum EXCESS angular deviation (degrees) of camera +Y up-vector
+    beyond the intentional pitch/orbit step.
     """
     cam_obj = rig["camera"]
     orig_pivot = rig["pivot"].location.copy()
     orig_root_rot = rig["root"].rotation_euler.copy()
-    max_step = 0.0
+    max_excess = 0.0
     try:
         prev_up: Vector | None = None
+        prev_el: float | None = None
         for el_deg in elevations_deg:
             el = math.radians(el_deg)
             rig["pivot"].location = Vector((0.0, -math.cos(el) * dist, math.sin(el) * dist))
             depsgraph.update()
             cam_eval = cam_obj.evaluated_get(depsgraph)
             cur_up = (cam_eval.matrix_world.to_3x3() @ Vector((0.0, 1.0, 0.0))).normalized()
-            if prev_up is not None:
+            if prev_up is not None and prev_el is not None:
                 dot = max(-1.0, min(1.0, prev_up.dot(cur_up)))
-                max_step = max(max_step, math.degrees(math.acos(dot)))
+                raw_step = math.degrees(math.acos(dot))
+                expected_pitch = abs(el_deg - prev_el)
+                max_excess = max(max_excess, abs(raw_step - expected_pitch))
             prev_up = cur_up
+            prev_el = el_deg
 
         rig["pivot"].location = Vector((0.0, 0.0, dist))
         prev_up = None
@@ -68,14 +73,14 @@ def measure_zenith_up_step_deg(
                 dot = max(-1.0, min(1.0, prev_up.dot(cur_up)))
                 raw_step = math.degrees(math.acos(dot))
                 expected = abs(orbit_deg) / steps
-                max_step = max(max_step, abs(raw_step - expected))
+                max_excess = max(max_excess, abs(raw_step - expected))
             prev_up = cur_up
     finally:
         rig["pivot"].location = orig_pivot
         rig["root"].rotation_euler = orig_root_rot
         depsgraph.update()
 
-    return round(max_step, 3)
+    return round(max_excess, 3)
 
 
 def solve_relational_ots(
