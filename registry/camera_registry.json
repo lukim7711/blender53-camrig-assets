@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.0.0",
+  "schema_version": "2.1.0",
   "blender_min_version": [5, 3, 0],
   "python_target": "3.13",
   "scale_profiles": {
@@ -245,6 +245,7 @@
         "max_clearance_hits": 0,
         "require_eye_ray_clear": false,
         "assert_actual_elevation_deg_max": -12.0,
+        "assert_floor_constrained_elevation_deg_max": -5.0,
         "elevation_tolerance_deg": 3.0
       },
       "fallback_ladder": [
