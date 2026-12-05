@@ -1,0 +1,250 @@
+"""Specialized camera topology solvers & verification metrics (Phase 1B)."""
+from __future__ import annotations
+
+import math
+from typing import Any
+import bpy
+from mathutils import Vector
+from bpy_extras.object_utils import world_to_camera_view
+from .camrig_targets import get_evaluated_world_points
+
+
+def measure_vertical_tilt_deg(
+    scene: bpy.types.Scene,
+    cam_eval: bpy.types.Object,
+    datum: Vector,
+) -> float:
+    """Measure screen-space deviation (degrees) of a world-vertical segment from pure vertical."""
+    p0 = world_to_camera_view(scene, cam_eval, datum)
+    p1 = world_to_camera_view(scene, cam_eval, datum + Vector((0.0, 0.0, 1.0)))
+    du = (p1.x - p0.x) * scene.render.resolution_x
+    dv = (p1.y - p0.y) * scene.render.resolution_y
+    if abs(dv) < 1e-6:
+        return 90.0
+    return round(abs(math.degrees(math.atan2(du, dv))), 3)
+
+
+def measure_zenith_up_step_deg(
+    scene: bpy.types.Scene,
+    depsgraph: bpy.types.Depsgraph,
+    rig: dict[str, bpy.types.Object],
+    datum: Vector,
+    dist: float,
+    elevations_deg: list[float],
+    orbit_deg: float = 45.0,
+) -> float:
+    """
+    Sweep elevation across zenith (e.g. 75 -> 90 -> 105 deg) and test a yaw orbit
+    to verify zero 180-deg Track-To flip and zero UP_POLE spin.
+    Returns maximum consecutive camera +Y up-vector angular step (degrees).
+    """
+    cam_obj = rig["camera"]
+    orig_pivot = rig["pivot"].location.copy()
+    orig_root_rot = rig["root"].rotation_euler.copy()
+    max_step = 0.0
+    try:
+        prev_up: Vector | None = None
+        for el_deg in elevations_deg:
+            el = math.radians(el_deg)
+            rig["pivot"].location = Vector((0.0, -math.cos(el) * dist, math.sin(el) * dist))
+            depsgraph.update()
+            cam_eval = cam_obj.evaluated_get(depsgraph)
+            cur_up = (cam_eval.matrix_world.to_3x3() @ Vector((0.0, 1.0, 0.0))).normalized()
+            if prev_up is not None:
+                dot = max(-1.0, min(1.0, prev_up.dot(cur_up)))
+                max_step = max(max_step, math.degrees(math.acos(dot)))
+            prev_up = cur_up
+
+        rig["pivot"].location = Vector((0.0, 0.0, dist))
+        prev_up = None
+        steps = 6
+        for i in range(steps + 1):
+            frac = i / steps
+            rig["root"].rotation_euler.z = orig_root_rot.z + math.radians(orbit_deg * frac)
+            depsgraph.update()
+            cam_eval = cam_obj.evaluated_get(depsgraph)
+            cur_up = (cam_eval.matrix_world.to_3x3() @ Vector((0.0, 1.0, 0.0))).normalized()
+            if prev_up is not None:
+                dot = max(-1.0, min(1.0, prev_up.dot(cur_up)))
+                raw_step = math.degrees(math.acos(dot))
+                expected = abs(orbit_deg) / steps
+                max_step = max(max_step, abs(raw_step - expected))
+            prev_up = cur_up
+    finally:
+        rig["pivot"].location = orig_pivot
+        rig["root"].rotation_euler = orig_root_rot
+        depsgraph.update()
+
+    return round(max_step, 3)
+
+
+def solve_relational_ots(
+    scene: bpy.types.Scene,
+    depsgraph: bpy.types.Depsgraph,
+    rig: dict[str, bpy.types.Object],
+    fg_meshes: list[bpy.types.Object],
+    bg_meshes: list[bpy.types.Object],
+    lens_mm: float = 50.0,
+    ots_side: int = 1,
+    azimuth_nudge_deg: float = 0.0,
+) -> dict[str, Any]:
+    """
+    Toric two-target Over-the-Shoulder solver with strict 180-degree hemisphere lock.
+    fg_meshes = foreground shoulder (Subject A), bg_meshes = background speaker (Subject B).
+    """
+    side = 1.0 if ots_side >= 0 else -1.0
+    _, a_center, _, a_min, a_max = get_evaluated_world_points(fg_meshes, depsgraph)
+    _, b_center, _, b_min, b_max = get_evaluated_world_points(bg_meshes, depsgraph)
+
+    h_a = max(a_max.z - a_min.z, 1e-4)
+    h_b = max(b_max.z - b_min.z, 1e-4)
+    a_shoulder = Vector((a_center.x, a_center.y, a_min.z + 0.80 * h_a))
+    b_eye = Vector((b_center.x, b_center.y, b_min.z + 0.90 * h_b))
+
+    line = Vector((b_center.x - a_center.x, b_center.y - a_center.y, 0.0))
+    spacing = max(line.length, 0.5)
+    line_dir = line.normalized() if line.length > 1e-5 else Vector((0.0, 1.0, 0.0))
+    hemi_normal = Vector((line_dir.y, -line_dir.x, 0.0)).normalized() * side
+
+    d_back = max(0.90, min(1.25, spacing * 0.45))
+    d_lat = max(0.48, min(0.80, spacing * 0.28))
+    if abs(azimuth_nudge_deg) > 1e-3:
+        d_lat += math.tan(math.radians(abs(azimuth_nudge_deg))) * 0.35
+
+    cam_z = a_min.z + 0.88 * h_a
+    cam_pos = Vector((a_center.x, a_center.y, cam_z)) - line_dir * d_back + hemi_normal * d_lat
+    aim_pt = b_eye.lerp(a_shoulder, 0.22)
+
+    cam_obj = rig["camera"]
+    cam_data = cam_obj.data
+    cam_data.lens = float(lens_mm)
+    cam_data.sensor_fit = "AUTO"
+    cam_data.shift_x = 0.0
+    cam_data.shift_y = 0.0
+
+    rig["root"].location = Vector((0.0, 0.0, 0.0))
+    rig["pivot"].location = cam_pos
+    rig["aim_target"].location = aim_pt
+    depsgraph.update()
+
+    cam_eval = cam_obj.evaluated_get(depsgraph)
+    ndc_a = world_to_camera_view(scene, cam_eval, a_shoulder)
+    ndc_b = world_to_camera_view(scene, cam_eval, b_eye)
+
+    bg_pts, _, _, _, _ = get_evaluated_world_points(
+        bg_meshes, depsgraph, z_slice=(0.65, 1.03), use_vertex_filter=True
+    )
+    bg_ndcs = [world_to_camera_view(scene, cam_eval, p) for p in bg_pts]
+    us = [v.x for v in bg_ndcs]
+    vs = [v.y for v in bg_ndcs]
+    zs = [v.z for v in bg_ndcs]
+
+    screen_sep = abs(ndc_b.x - ndc_a.x)
+    depth_ratio = ndc_b.z / max(ndc_a.z, 1e-4)
+    cam_world = cam_eval.matrix_world.translation
+    to_cam = (cam_world - aim_pt).normalized()
+    actual_el = math.degrees(math.asin(max(-1.0, min(1.0, to_cam.z))))
+
+    cam_rel = cam_world - a_center
+    signed_side = 1 if cam_rel.dot(Vector((line_dir.y, -line_dir.x, 0.0))) >= 0 else -1
+
+    return {
+        "distance_m": round((cam_world - b_eye).length, 4),
+        "camera_z_m": round(cam_world.z, 4),
+        "lens_mm": round(cam_data.lens, 2),
+        "actual_elevation_deg": round(actual_el, 2),
+        "floor_constrained": False,
+        "u_min": round(min(us), 4),
+        "u_max": round(max(us), 4),
+        "v_min": round(min(vs), 4),
+        "v_max": round(max(vs), 4),
+        "width_cov": round(max(us) - min(us), 4),
+        "height_cov": round(max(vs) - min(vs), 4),
+        "min_depth_z": round(min(zs), 4),
+        "edge_clipped": bool(min(us) < 0.02 or max(us) > 0.98 or min(vs) < 0.02 or max(vs) > 0.98),
+        "fg_depth_z": round(ndc_a.z, 4),
+        "bg_depth_z": round(ndc_b.z, 4),
+        "fg_bg_depth_ratio": round(depth_ratio, 3),
+        "screen_separation": round(screen_sep, 4),
+        "ots_eye_uv": [round(ndc_b.x, 4), round(ndc_b.y, 4)],
+        "ots_signed_side": signed_side,
+        "eye_point": b_eye,
+    }
+
+
+def solve_attached_pov(
+    scene: bpy.types.Scene,
+    depsgraph: bpy.types.Depsgraph,
+    rig: dict[str, bpy.types.Object],
+    host_root: bpy.types.Object,
+    host_meshes: list[bpy.types.Object],
+    target_forward: Vector,
+    lens_mm: float = 24.0,
+    socket_local: tuple[float, float, float] | None = None,
+    pov_anchor_name: str | None = None,
+) -> dict[str, Any]:
+    """
+    Socket-mounted POV solver inside vehicle cabin / character head socket
+    with foreground anchor (steering wheel, dashboard, hands) frame verification.
+    """
+    _, center, _, b_min, b_max = get_evaluated_world_points(host_meshes, depsgraph)
+    host_eval = host_root.evaluated_get(depsgraph)
+
+    if socket_local is not None:
+        cam_pos = host_eval.matrix_world @ Vector(socket_local)
+    else:
+        h = max(b_max.z - b_min.z, 1e-4)
+        cam_pos = Vector((center.x, center.y, b_min.z + 0.72 * h))
+
+    fwd = Vector((target_forward.x, target_forward.y, 0.0))
+    fwd = fwd.normalized() if fwd.length > 1e-5 else Vector((0.0, -1.0, 0.0))
+    look_ahead = cam_pos + fwd * 8.0 + Vector((0.0, 0.0, -0.35))
+
+    cam_obj = rig["camera"]
+    cam_data = cam_obj.data
+    cam_data.lens = float(lens_mm)
+    cam_data.sensor_fit = "AUTO"
+    cam_data.shift_x = 0.0
+    cam_data.shift_y = 0.0
+
+    rig["root"].location = Vector((0.0, 0.0, 0.0))
+    rig["pivot"].location = cam_pos
+    rig["aim_target"].location = look_ahead
+    depsgraph.update()
+
+    cam_eval = cam_obj.evaluated_get(depsgraph)
+    anchor_visible = False
+    anchor_cov = 0.0
+    min_anchor_z = 0.0
+    if pov_anchor_name:
+        anchor_obj = bpy.data.objects.get(pov_anchor_name)
+        if anchor_obj is not None:
+            a_pts, _, _, _, _ = get_evaluated_world_points([anchor_obj], depsgraph)
+            a_ndcs = [world_to_camera_view(scene, cam_eval, p) for p in a_pts]
+            in_front = [v for v in a_ndcs if v.z > cam_data.clip_start * 1.1]
+            if in_front:
+                min_anchor_z = min(v.z for v in in_front)
+                u_lo = max(0.0, min(v.x for v in in_front))
+                u_hi = min(1.0, max(v.x for v in in_front))
+                v_lo = max(0.0, min(v.y for v in in_front))
+                v_hi = min(1.0, max(v.y for v in in_front))
+                anchor_cov = max(0.0, (u_hi - u_lo)) * max(0.0, (v_hi - v_lo))
+                anchor_visible = (u_hi > u_lo and v_hi > v_lo and anchor_cov >= 0.02)
+
+    return {
+        "distance_m": round((look_ahead - cam_pos).length, 4),
+        "camera_z_m": round(cam_pos.z, 4),
+        "lens_mm": round(cam_data.lens, 2),
+        "actual_elevation_deg": 0.0,
+        "floor_constrained": False,
+        "u_min": 0.0,
+        "u_max": 1.0,
+        "v_min": 0.0,
+        "v_max": 1.0,
+        "width_cov": 1.0,
+        "height_cov": 1.0,
+        "min_depth_z": round(min_anchor_z, 4),
+        "edge_clipped": False,
+        "pov_anchor_visible": anchor_visible,
+        "pov_anchor_area_cov": round(anchor_cov, 4),
+    }

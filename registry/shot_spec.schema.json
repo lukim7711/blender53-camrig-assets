@@ -104,6 +104,35 @@
       "type": "number",
       "default": 0.0
     },
+    "ots_side": {
+      "type": "integer",
+      "enum": [
+        -1,
+        1
+      ],
+      "default": 1
+    },
+    "cabin_mode": {
+      "type": "boolean",
+      "default": false
+    },
+    "pov_socket_local": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number"
+      }
+    },
+    "pov_anchor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "frame_start": {
       "type": "integer",
       "minimum": 1

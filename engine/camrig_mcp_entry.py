@@ -1,4 +1,4 @@
-"""Single atomic MCP entrypoint with Transactional Fallback Ladder (Phase 1A)."""
+"""Single atomic MCP entrypoint with Transactional Fallback Ladder (Phase 1A + 1B)."""
 from __future__ import annotations
 
 from typing import Any
@@ -9,6 +9,12 @@ from .camrig_audit import audit_camera_occlusion
 from .camrig_registry import load_registry, select_scale_profile, validate_shot_spec
 from .camrig_rigs import build_decoupled_rig
 from .camrig_solver import solve_iterative_framing
+from .camrig_specialized import (
+    measure_vertical_tilt_deg,
+    measure_zenith_up_step_deg,
+    solve_attached_pov,
+    solve_relational_ots,
+)
 from .camrig_state import SceneTransaction
 from .camrig_targets import (
     get_evaluated_world_points,
@@ -65,6 +71,7 @@ def _evaluate_attempt(
     """Run one atomic transactional placement + numeric audit attempt."""
     preset = reg["presets"][spec["preset_id"]]
     f_scale = reg["framing_scales"][spec["framing_scale"]]
+    topology = preset["rig_topology"]
     depsgraph = bpy.context.evaluated_depsgraph_get()
     depsgraph.update()
 
@@ -83,20 +90,10 @@ def _evaluate_attempt(
         _, full_center, full_diameter, full_min, full_max = get_evaluated_world_points(
             meshes, depsgraph, z_slice=(0.0, 1.0), use_vertex_filter=False
         )
-        pts, datum, _, _, _ = get_evaluated_world_points(
-            meshes,
-            depsgraph,
-            z_slice=z_slice,
-            use_vertex_filter=bool(f_scale["use_vertex_filter"]),
-        )
-        if "aim_z_bias" in preset and z_slice == (0.0, 1.0):
-            h_full = max(full_max.z - full_min.z, 1e-4)
-            datum = Vector((datum.x, datum.y, full_min.z + float(preset["aim_z_bias"]) * h_full))
-
         scale_id, scale_prof = select_scale_profile(reg, full_diameter, indoor=bool(spec["indoor"]))
         fwd = get_target_forward_vector(roots[0], depsgraph, spec["target_forward_axis"])
 
-        rig = build_decoupled_rig(scene, spec["shot_id"], topology=preset["rig_topology"], tx=tx)
+        rig = build_decoupled_rig(scene, spec["shot_id"], topology=topology, tx=tx)
         cam_data = rig["camera"].data
         cam_data.clip_start = scale_prof["clip_start_m"]
         cam_data.clip_end = scale_prof["clip_end_m"]
@@ -119,30 +116,90 @@ def _evaluate_attempt(
         lens_min = max(float(scale_prof["lens_min_mm"]), float(f_scale.get("min_lens_mm", 0.0)))
         lens_mm = max(lens_min, min(float(scale_prof["lens_max_mm"]), lens_mm))
 
-        # Ensure floor clearance always exceeds clearance_radius to avoid self-collision with floor
-        clearance_r = float(scale_prof["clearance_radius_m"])
+        clearance_r = (
+            float(scale_prof.get("cabin_clearance_radius_m", scale_prof["clearance_radius_m"]))
+            if spec.get("cabin_mode", False)
+            else float(scale_prof["clearance_radius_m"])
+        )
         floor_clearance = max(float(preset["angle_bounds"]["floor_clearance_m"]), clearance_r + 0.05)
 
         scene.render.resolution_x = int(spec["resolution"][0])
         scene.render.resolution_y = int(spec["resolution"][1])
 
-        framing = solve_iterative_framing(
-            scene=scene,
-            depsgraph=depsgraph,
-            rig=rig,
-            pts=pts,
-            datum=datum,
-            target_forward=fwd,
-            azimuth_deg=azimuth_deg,
-            elevation_deg=elevation_deg,
-            lens_mm=lens_mm,
-            lens_min_mm=lens_min,
-            target_fill=float(f_scale["target_fill"]),
-            edge_margin_min=float(preset["verification_gates"]["edge_margin_min"]),
-            floor_z=spec["floor_z"],
-            floor_clearance_m=floor_clearance,
-            apply_2pt_shift=(preset["rig_topology"] == "TOPO_ARCH_2PT"),
-        )
+        eye_pt: Vector | None = None
+        audit_targets = meshes
+
+        if topology == "TOPO_RELATIONAL_OTS":
+            _, fg_meshes = resolve_target_objects([spec["targets"][0]])
+            _, bg_meshes = resolve_target_objects([spec["targets"][1]])
+            ots_res = solve_relational_ots(
+                scene=scene,
+                depsgraph=depsgraph,
+                rig=rig,
+                fg_meshes=fg_meshes,
+                bg_meshes=bg_meshes,
+                lens_mm=lens_mm,
+                ots_side=int(spec.get("ots_side", 1)),
+                azimuth_nudge_deg=azimuth_deg - float(preset["angle_bounds"]["azimuth_deg_default"]),
+            )
+            eye_pt = ots_res.pop("eye_point")
+            framing = ots_res
+            audit_targets = bg_meshes + fg_meshes
+        elif topology == "TOPO_ATTACHED_POV":
+            sock = spec.get("pov_socket_local")
+            framing = solve_attached_pov(
+                scene=scene,
+                depsgraph=depsgraph,
+                rig=rig,
+                host_root=roots[0],
+                host_meshes=meshes,
+                target_forward=fwd,
+                lens_mm=lens_mm,
+                socket_local=tuple(sock) if sock is not None else None,
+                pov_anchor_name=spec.get("pov_anchor"),
+            )
+            audit_targets = meshes
+        else:
+            pts, datum, _, _, _ = get_evaluated_world_points(
+                meshes,
+                depsgraph,
+                z_slice=z_slice,
+                use_vertex_filter=bool(f_scale["use_vertex_filter"]),
+            )
+            if "aim_z_bias" in preset and z_slice == (0.0, 1.0):
+                h_full = max(full_max.z - full_min.z, 1e-4)
+                datum = Vector((datum.x, datum.y, full_min.z + float(preset["aim_z_bias"]) * h_full))
+
+            framing = solve_iterative_framing(
+                scene=scene,
+                depsgraph=depsgraph,
+                rig=rig,
+                pts=pts,
+                datum=datum,
+                target_forward=fwd,
+                azimuth_deg=azimuth_deg,
+                elevation_deg=elevation_deg,
+                lens_mm=lens_mm,
+                lens_min_mm=lens_min,
+                target_fill=float(f_scale["target_fill"]),
+                edge_margin_min=float(preset["verification_gates"]["edge_margin_min"]),
+                floor_z=spec["floor_z"],
+                floor_clearance_m=floor_clearance,
+                apply_2pt_shift=(topology == "TOPO_ARCH_2PT"),
+            )
+            if topology == "TOPO_ARCH_2PT":
+                depsgraph.update()
+                cam_eval = rig["camera"].evaluated_get(depsgraph)
+                framing["vertical_tilt_deg"] = measure_vertical_tilt_deg(scene, cam_eval, datum)
+                framing["shift_y"] = round(float(cam_data.shift_y), 4)
+            elif topology == "TOPO_ZENITH_POLE":
+                framing["max_up_vector_step_deg"] = measure_zenith_up_step_deg(
+                    scene, depsgraph, rig, datum, float(framing["distance_m"]),
+                    [75.0, 82.5, 90.0, 97.5, 105.0], orbit_deg=45.0,
+                )
+
+            if preset["verification_gates"].get("require_eye_ray_clear", False):
+                eye_pt = _compute_eye_point(posture, full_min, full_max, full_center)
 
         motion = spec["motion"]
         write_slotted_camera_move(
@@ -161,45 +218,66 @@ def _evaluate_attempt(
         )
 
         gates = preset["verification_gates"]
-        eye_pt = (
-            _compute_eye_point(posture, full_min, full_max, full_center)
-            if gates.get("require_eye_ray_clear", False)
-            else None
-        )
         audit = audit_camera_occlusion(
             scene=scene,
             depsgraph=depsgraph,
             cam_obj=rig["camera"],
-            mesh_targets=meshes,
+            mesh_targets=audit_targets,
             clearance_radius_m=clearance_r,
             eye_point=eye_pt,
         )
 
-        cov = max(float(framing["width_cov"]), float(framing["height_cov"]))
         gate_failures: list[str] = []
         if force_fail_test:
             gate_failures.append("FORCED_ROLLBACK_TEST")
-        if framing["edge_clipped"]:
-            gate_failures.append("EDGE_CLIPPED")
-        if not (f_scale["coverage_min"] <= cov <= f_scale["coverage_max"]):
-            gate_failures.append(f"COVERAGE_OUT_OF_BOUNDS({cov})")
-        if float(audit["visibility_ratio"]) < float(gates["min_visibility_ratio"]):
-            gate_failures.append(f"LOW_VISIBILITY({audit['visibility_ratio']})")
+
+        if topology not in {"TOPO_ATTACHED_POV", "TOPO_RELATIONAL_OTS"}:
+            cov = max(float(framing["width_cov"]), float(framing["height_cov"]))
+            if framing["edge_clipped"]:
+                gate_failures.append("EDGE_CLIPPED")
+            if not (f_scale["coverage_min"] <= cov <= f_scale["coverage_max"]):
+                gate_failures.append(f"COVERAGE_OUT_OF_BOUNDS({cov})")
+
+        if topology != "TOPO_ATTACHED_POV":
+            if float(audit["visibility_ratio"]) < float(gates["min_visibility_ratio"]):
+                gate_failures.append(f"LOW_VISIBILITY({audit['visibility_ratio']})")
         if gates.get("require_eye_ray_clear", False) and not audit["eye_ray_clear"]:
             gate_failures.append("EYE_RAY_OCCLUDED")
         if audit["inside_objects"] or audit["clearance_hits"]:
             gate_failures.append("CAMERA_COLLISION")
+
         if "assert_actual_elevation_deg_max" in gates:
             actual_el = float(framing["actual_elevation_deg"])
             if not framing["floor_constrained"]:
                 if actual_el > float(gates["assert_actual_elevation_deg_max"]):
                     gate_failures.append(f"ELEVATION_COLLAPSE({actual_el})")
             else:
-                # Physics-bounded low-angle check: must stay clearly upward (<= -5 deg)
-                # and genuinely hug the floor clearance plane (no eye-level regression)
                 floor_limit = float(spec["floor_z"] or 0.0) + floor_clearance + 0.05
                 if actual_el > -5.0 or float(framing["camera_z_m"]) > floor_limit:
                     gate_failures.append(f"ELEVATION_COLLAPSE_FLOOR({actual_el})")
+
+        if "max_vertical_tilt_deg" in gates:
+            vt = float(framing.get("vertical_tilt_deg", 0.0))
+            if vt > float(gates["max_vertical_tilt_deg"]):
+                gate_failures.append(f"VERTICAL_KEYSTONING({vt})")
+
+        if "max_up_vector_step_deg" in gates and "max_up_vector_step_deg" in framing:
+            step = float(framing["max_up_vector_step_deg"])
+            if step > float(gates["max_up_vector_step_deg"]):
+                gate_failures.append(f"ZENITH_UP_FLIP({step})")
+
+        if "min_screen_separation" in gates:
+            sep = float(framing.get("screen_separation", 0.0))
+            if sep < float(gates["min_screen_separation"]):
+                gate_failures.append(f"OTS_LOW_SEPARATION({sep})")
+        if "min_fg_bg_depth_ratio" in gates:
+            dr = float(framing.get("fg_bg_depth_ratio", 0.0))
+            if dr < float(gates["min_fg_bg_depth_ratio"]):
+                gate_failures.append(f"OTS_LOW_DEPTH_RATIO({dr})")
+
+        if gates.get("require_pov_foreground_anchor", False):
+            if not framing.get("pov_anchor_visible", False):
+                gate_failures.append("POV_ANCHOR_NOT_VISIBLE")
 
         if gate_failures:
             return {
@@ -223,7 +301,6 @@ def _evaluate_attempt(
 
 
 def _collect_blocking_enclosures(audit: dict[str, Any], require_tag: str | None) -> list[str]:
-    """Identify blocking non-target walls/enclosures eligible for hide_render fallback."""
     candidates: list[str] = []
     occluders = audit.get("occluders") or {}
     for name, _ in sorted(occluders.items(), key=lambda kv: kv[1], reverse=True):
@@ -249,11 +326,6 @@ def apply_and_audit_shot(
     force_fail_test: bool = False,
     enable_fallback: bool = True,
 ) -> dict[str, Any]:
-    """
-    Atomic MCP Step 3-5: validate spec, run initial attempt, and if gates fail,
-    step through the preset's deterministic fallback_ladder (capped at 3 steps)
-    with full transactional rollback between attempts.
-    """
     reg = load_registry()
     spec = validate_shot_spec(raw_spec, reg)
     preset = reg["presets"][spec["preset_id"]]
