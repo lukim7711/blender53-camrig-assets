@@ -46,7 +46,7 @@ def build_decoupled_rig(
     """
     Construct the 4-tier decoupled rig:
     RIG_ROOT -> MOVE_PIVOT -> AIM_CARRIER -> ROLL_CARRIER -> CAMERA
-    with UP_POLE parented to RIG_ROOT (fixes world-space roll spin during orbits).
+    with UP_POLE parented to RIG_ROOT.
     """
     if topology not in SUPPORTED_TOPOLOGIES:
         raise ValueError(f"Unsupported rig topology: {topology}. Valid: {sorted(SUPPORTED_TOPOLOGIES)}")
@@ -85,7 +85,8 @@ def build_decoupled_rig(
     cam_obj.parent = roll_carrier
     up_pole.parent = root
 
-    if topology in {"TOPO_BASE_TRACK", "TOPO_RELATIONAL_OTS", "TOPO_TRACK_DYNAMIC"}:
+    if topology in {"TOPO_BASE_TRACK", "TOPO_RELATIONAL_OTS", "TOPO_TRACK_DYNAMIC", "TOPO_ATTACHED_POV"}:
+        # TRACK_TO with UP_Y keeps horizon upright across all headings (including -Y POV)
         c_track = aim_carrier.constraints.new(type="TRACK_TO")
         c_track.target = aim_target
         c_track.track_axis = "TRACK_NEGATIVE_Z"
@@ -102,10 +103,6 @@ def build_decoupled_rig(
     elif topology == "TOPO_ARCH_2PT":
         aim_carrier.rotation_mode = "XYZ"
         aim_carrier.rotation_euler = (math.radians(90.0), 0.0, 0.0)
-    elif topology == "TOPO_ATTACHED_POV":
-        c_damp = aim_carrier.constraints.new(type="DAMPED_TRACK")
-        c_damp.target = aim_target
-        c_damp.track_axis = "TRACK_NEGATIVE_Z"
 
     scene.camera = cam_obj
     return {

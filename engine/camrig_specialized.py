@@ -1,4 +1,4 @@
-"""Specialized camera topology solvers & verification metrics (Phase 1B)."""
+"""Specialized camera topology solvers & verification metrics (v2.1.0 Hardened)."""
 from __future__ import annotations
 
 import math
@@ -33,12 +33,7 @@ def measure_zenith_up_step_deg(
     elevations_deg: list[float],
     orbit_deg: float = 45.0,
 ) -> float:
-    """
-    Sweep elevation across zenith (e.g. 75 -> 90 -> 105 deg) and test a yaw orbit
-    to verify zero 180-deg Track-To flip and zero UP_POLE spin.
-    Returns maximum EXCESS angular deviation (degrees) of camera +Y up-vector
-    beyond the intentional pitch/orbit step.
-    """
+    """Measure max excess up-vector roll deviation across zenith sweep + yaw orbit."""
     cam_obj = rig["camera"]
     orig_pivot = rig["pivot"].location.copy()
     orig_root_rot = rig["root"].rotation_euler.copy()
@@ -95,7 +90,7 @@ def solve_relational_ots(
 ) -> dict[str, Any]:
     """
     Toric two-target Over-the-Shoulder solver with strict 180-degree hemisphere lock.
-    fg_meshes = foreground shoulder (Subject A), bg_meshes = background speaker (Subject B).
+    RIG_ROOT is anchored at aim_pt so DOLLY_IN always moves toward the dialogue subject (Fix #7).
     """
     side = 1.0 if ots_side >= 0 else -1.0
     _, a_center, _, a_min, a_max = get_evaluated_world_points(fg_meshes, depsgraph)
@@ -127,8 +122,8 @@ def solve_relational_ots(
     cam_data.shift_x = 0.0
     cam_data.shift_y = 0.0
 
-    rig["root"].location = Vector((0.0, 0.0, 0.0))
-    rig["pivot"].location = cam_pos
+    rig["root"].location = aim_pt
+    rig["pivot"].location = cam_pos - aim_pt
     rig["aim_target"].location = aim_pt
     depsgraph.update()
 
@@ -187,23 +182,32 @@ def solve_attached_pov(
     lens_mm: float = 24.0,
     socket_local: tuple[float, float, float] | None = None,
     pov_anchor_name: str | None = None,
+    forward_axis: str = "AUTO",
 ) -> dict[str, Any]:
     """
-    Socket-mounted POV solver inside vehicle cabin / character head socket
-    with foreground anchor (steering wheel, dashboard, hands) frame verification.
+    Socket-mounted POV solver dynamically bound to host_root via COPY_TRANSFORMS
+    so FOLLOW_SOCKET tracks moving vehicles/characters without upside-down flips (Fix #1).
     """
     _, center, _, b_min, b_max = get_evaluated_world_points(host_meshes, depsgraph)
     host_eval = host_root.evaluated_get(depsgraph)
 
     if socket_local is not None:
-        cam_pos = host_eval.matrix_world @ Vector(socket_local)
+        local_sock = Vector(socket_local)
     else:
         h = max(b_max.z - b_min.z, 1e-4)
-        cam_pos = Vector((center.x, center.y, b_min.z + 0.72 * h))
+        world_sock = Vector((center.x, center.y, b_min.z + 0.72 * h))
+        mw = host_eval.matrix_world
+        local_sock = (mw.inverted() @ world_sock) if abs(mw.determinant()) > 1e-8 else world_sock
 
-    fwd = Vector((target_forward.x, target_forward.y, 0.0))
-    fwd = fwd.normalized() if fwd.length > 1e-5 else Vector((0.0, -1.0, 0.0))
-    look_ahead = cam_pos + fwd * 8.0 + Vector((0.0, 0.0, -0.35))
+    axis_map = {
+        "AUTO": Vector((0.0, -1.0, 0.0)),
+        "-Y": Vector((0.0, -1.0, 0.0)),
+        "+Y": Vector((0.0, 1.0, 0.0)),
+        "+X": Vector((1.0, 0.0, 0.0)),
+        "-X": Vector((-1.0, 0.0, 0.0)),
+    }
+    local_fwd = axis_map.get(forward_axis, Vector((0.0, -1.0, 0.0)))
+    local_look = local_sock + local_fwd * 8.0 + Vector((0.0, 0.0, -0.35))
 
     cam_obj = rig["camera"]
     cam_data = cam_obj.data
@@ -212,12 +216,20 @@ def solve_attached_pov(
     cam_data.shift_x = 0.0
     cam_data.shift_y = 0.0
 
-    rig["root"].location = Vector((0.0, 0.0, 0.0))
-    rig["pivot"].location = cam_pos
-    rig["aim_target"].location = look_ahead
+    for c in list(rig["root"].constraints):
+        rig["root"].constraints.remove(c)
+    c_copy = rig["root"].constraints.new(type="COPY_TRANSFORMS")
+    c_copy.target = host_root
+
+    rig["aim_target"].parent = rig["root"]
+    rig["pivot"].location = local_sock
+    rig["aim_target"].location = local_look
     depsgraph.update()
 
     cam_eval = cam_obj.evaluated_get(depsgraph)
+    cam_world = cam_eval.matrix_world.translation
+    aim_world = rig["aim_target"].evaluated_get(depsgraph).matrix_world.translation
+
     anchor_visible = False
     anchor_cov = 0.0
     min_anchor_z = 0.0
@@ -236,9 +248,10 @@ def solve_attached_pov(
                 anchor_cov = max(0.0, (u_hi - u_lo)) * max(0.0, (v_hi - v_lo))
                 anchor_visible = (u_hi > u_lo and v_hi > v_lo and anchor_cov >= 0.02)
 
+    cam_up_z = (cam_eval.matrix_world.to_3x3() @ Vector((0.0, 1.0, 0.0))).normalized().z
     return {
-        "distance_m": round((look_ahead - cam_pos).length, 4),
-        "camera_z_m": round(cam_pos.z, 4),
+        "distance_m": round((aim_world - cam_world).length, 4),
+        "camera_z_m": round(cam_world.z, 4),
         "lens_mm": round(cam_data.lens, 2),
         "actual_elevation_deg": 0.0,
         "floor_constrained": False,
@@ -252,4 +265,5 @@ def solve_attached_pov(
         "edge_clipped": False,
         "pov_anchor_visible": anchor_visible,
         "pov_anchor_area_cov": round(anchor_cov, 4),
+        "cam_up_world_z": round(cam_up_z, 4),
     }

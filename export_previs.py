@@ -26,13 +26,24 @@ from engine.camrig_render import (
 from engine.camrig_state import SceneTransaction
 
 
+def _is_single_mesh_interior(scene: bpy.types.Scene, spec: dict) -> bool:
+    if not spec.get("indoor", False):
+        return False
+    target_set = set(spec.get("targets", []))
+    env_meshes = [
+        o for o in scene.objects
+        if o.type == "MESH" and not o.hide_render and o.name not in target_set
+    ]
+    return len(env_meshes) == 1
+
+
 def export_previs_from_spec(
     scene: bpy.types.Scene,
     raw_spec: dict,
     out_dir: Path,
     include_aux_exr: bool = False,
 ) -> dict:
-    """Export First+Last PNG pairs or continuous 24fps proxy + manifest inside SceneTransaction."""
+    """Export First+Last PNG pairs or continuous 24fps MP4 (Blender 5.3 VIDEO API) + manifest."""
     reg = load_registry()
     spec = validate_shot_spec(raw_spec, reg)
     preset = reg["presets"][spec["preset_id"]]
@@ -41,6 +52,9 @@ def export_previs_from_spec(
 
     res_x, res_y = int(spec["resolution"][0]), int(spec["resolution"][1])
     shading_mode = hints.get("shading_mode", "FLAT_OBJECT_COLOR")
+    if _is_single_mesh_interior(scene, spec):
+        shading_mode = hints.get("single_mesh_interior_fallback", "STUDIO_CAVITY")
+
     video_target = spec["video_target"]
     f_start, f_end = int(spec["frame_start"]), int(spec["frame_end"])
     exported_files: list[str] = []
@@ -51,6 +65,8 @@ def export_previs_from_spec(
         )
 
         if video_target == "FIRST_LAST_BRIDGE":
+            if hasattr(scene.render.image_settings, "media_type"):
+                scene.render.image_settings.media_type = "IMAGE"
             scene.render.image_settings.file_format = "PNG"
             for label, f_num in (("frame_start", f_start), ("frame_end", f_end)):
                 scene.frame_set(f_num)
@@ -62,7 +78,10 @@ def export_previs_from_spec(
             scene.frame_start = f_start
             scene.frame_end = f_end
             scene.render.fps = 24
-            scene.render.image_settings.file_format = "FFMPEG"
+            if hasattr(scene.render.image_settings, "media_type"):
+                scene.render.image_settings.media_type = "VIDEO"
+            else:
+                scene.render.image_settings.file_format = "FFMPEG"
             scene.render.ffmpeg.format = "MPEG4"
             scene.render.ffmpeg.codec = "H264"
             out_mp4 = out_dir / f"{spec['shot_id']}_24fps.mp4"

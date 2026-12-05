@@ -46,6 +46,7 @@ class SceneTransaction:
             "film_transparent": r.film_transparent,
             "use_motion_blur": r.use_motion_blur,
             "filepath": r.filepath,
+            "media_type": getattr(r.image_settings, "media_type", None),
             "file_format": r.image_settings.file_format,
         }
         if hasattr(sc, "eevee") and hasattr(sc.eevee, "taa_render_samples"):
@@ -118,9 +119,16 @@ class SceneTransaction:
     def rollback(self) -> None:
         sc = self.scene
         r = sc.render
+        # Restore media_type before file_format (Blender 5.3 video/image enum dependency)
+        mt = self._render_snap.get("media_type")
+        if mt is not None and hasattr(r.image_settings, "media_type"):
+            r.image_settings.media_type = mt
         for k, v in self._render_snap.items():
-            if k == "file_format":
-                r.image_settings.file_format = v
+            if k == "media_type":
+                continue
+            elif k == "file_format":
+                if getattr(r.image_settings, "media_type", "IMAGE") != "VIDEO":
+                    r.image_settings.file_format = v
             else:
                 setattr(r, k, v)
         if self._eevee_samples_snap is not None and hasattr(sc, "eevee") and hasattr(sc.eevee, "taa_render_samples"):

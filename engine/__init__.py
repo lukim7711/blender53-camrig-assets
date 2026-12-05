@@ -1,7 +1,7 @@
 """Blender 5.3.0 Deterministic Camera Asset Engine (Python 3.13-safe target)."""
 from __future__ import annotations
 
-__version__ = "2.0.0-phase1a"
+__version__ = "2.1.0"
 MIN_BLENDER_VERSION = (5, 3, 0)
 
 

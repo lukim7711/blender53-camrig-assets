@@ -112,10 +112,12 @@ def configure_eevee_aux_passes_53(
         tx.track_created_node_group(tree.name)
 
     if hasattr(scene, "compositor_effects"):
-        aux_eff_name = "CAMRIG_AUX_PASSES"
-        existing_aux = scene.compositor_effects.get(aux_eff_name)
-        if existing_aux is not None:
-            scene.compositor_effects.remove(existing_aux)
+        # Non-destructive inside SceneTransaction (Fix #10): never delete pre-existing effects
+        aux_eff_name = "CAMRIG_AUX_PASSES_TX" if tx is not None else "CAMRIG_AUX_PASSES"
+        if tx is None:
+            existing_aux = scene.compositor_effects.get(aux_eff_name)
+            if existing_aux is not None:
+                scene.compositor_effects.remove(existing_aux)
         for eff in scene.compositor_effects:
             if hasattr(eff, "enable_for_render"):
                 eff.enable_for_render = False
