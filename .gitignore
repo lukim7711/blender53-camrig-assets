@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.blend1
+phase0_out/
+phase1a_out/
+phase1b_out/
+phase2_out/
+phase3_out/
+.venv/
+.DS_Store

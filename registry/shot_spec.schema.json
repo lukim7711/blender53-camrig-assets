@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Blender 5.3 Camera Shot Specification",
+  "type": "object",
+  "required": [
+    "shot_id",
+    "preset_id",
+    "targets",
+    "frame_start",
+    "frame_end"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "shot_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_]{2,32}$"
+    },
+    "preset_id": {
+      "type": "string",
+      "enum": [
+        "UNI_ESTABLISH_WIDE",
+        "UNI_HERO_THREE_QUARTER",
+        "UNI_LOW_HERO",
+        "UNI_HIGH_OVERVIEW",
+        "SPEC_ARCH_2PT",
+        "SPEC_RELATIONAL_OTS",
+        "SPEC_ZENITH_POLE",
+        "SPEC_ATTACHED_POV",
+        "SPEC_TRACK_DYNAMIC",
+        "SPEC_ARC_PENDULUM"
+      ]
+    },
+    "framing_scale": {
+      "type": "string",
+      "enum": [
+        "EWS",
+        "WS",
+        "FS",
+        "MS",
+        "MCU",
+        "CU"
+      ]
+    },
+    "targets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "target_posture": {
+      "type": "string",
+      "enum": [
+        "standing",
+        "seated",
+        "inanimate"
+      ],
+      "default": "inanimate"
+    },
+    "target_forward_axis": {
+      "type": "string",
+      "enum": [
+        "AUTO",
+        "-Y",
+        "+Y",
+        "+X",
+        "-X"
+      ],
+      "default": "AUTO"
+    },
+    "indoor": {
+      "type": "boolean",
+      "default": false
+    },
+    "floor_z": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "default": 0.0
+    },
+    "azimuth_deg": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "elevation_deg": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "lens_mm": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 12.0,
+      "maximum": 200.0
+    },
+    "roll_deg": {
+      "type": "number",
+      "default": 0.0
+    },
+    "frame_start": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "frame_end": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "motion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "move_type": {
+          "type": "string",
+          "default": "STATIC"
+        },
+        "orbit_deg": {
+          "type": "number",
+          "default": 0.0
+        },
+        "dolly_scale": {
+          "type": "number",
+          "minimum": 0.3,
+          "maximum": 3.0,
+          "default": 1.0
+        },
+        "roll_delta_deg": {
+          "type": "number",
+          "default": 0.0
+        },
+        "lens_end_mm": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "default": null
+        },
+        "interpolation": {
+          "type": "string",
+          "enum": [
+            "LINEAR",
+            "BEZIER"
+          ],
+          "default": "LINEAR"
+        }
+      }
+    },
+    "video_target": {
+      "type": "string",
+      "enum": [
+        "FIRST_LAST_BRIDGE",
+        "CONTINUOUS_VIDEO_REF"
+      ],
+      "default": "FIRST_LAST_BRIDGE"
+    },
+    "resolution": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "integer",
+        "minimum": 320,
+        "maximum": 4096
+      },
+      "default": [
+        1280,
+        720
+      ]
+    }
+  }
+}

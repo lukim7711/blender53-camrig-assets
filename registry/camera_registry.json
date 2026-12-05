@@ -1,0 +1,561 @@
+{
+  "schema_version": "2.0.0",
+  "blender_min_version": [5, 3, 0],
+  "python_target": "3.13",
+  "scale_profiles": {
+    "SCALE_MICRO": {
+      "diameter_min_m": 0.0,
+      "diameter_max_m": 0.25,
+      "space_scope": "ANY",
+      "clip_start_m": 0.005,
+      "clip_end_m": 50.0,
+      "lens_min_mm": 50.0,
+      "lens_max_mm": 100.0,
+      "default_lens_mm": 85.0,
+      "clearance_radius_m": 0.05
+    },
+    "SCALE_PROP": {
+      "diameter_min_m": 0.25,
+      "diameter_max_m": 1.2,
+      "space_scope": "ANY",
+      "clip_start_m": 0.02,
+      "clip_end_m": 150.0,
+      "lens_min_mm": 35.0,
+      "lens_max_mm": 85.0,
+      "default_lens_mm": 50.0,
+      "clearance_radius_m": 0.12
+    },
+    "SCALE_SUBJECT": {
+      "diameter_min_m": 1.2,
+      "diameter_max_m": 6.0,
+      "space_scope": "ANY",
+      "clip_start_m": 0.05,
+      "clip_end_m": 500.0,
+      "lens_min_mm": 24.0,
+      "lens_max_mm": 85.0,
+      "default_lens_mm": 50.0,
+      "indoor_default_lens_mm": 35.0,
+      "clearance_radius_m": 0.15,
+      "cabin_clearance_radius_m": 0.06
+    },
+    "SCALE_INT_ENV": {
+      "diameter_min_m": 6.0,
+      "diameter_max_m": null,
+      "space_scope": "INTERIOR",
+      "clip_start_m": 0.05,
+      "clip_end_m": 500.0,
+      "lens_min_mm": 18.0,
+      "lens_max_mm": 35.0,
+      "default_lens_mm": 24.0,
+      "clearance_radius_m": 0.18
+    },
+    "SCALE_EXT_ENV": {
+      "diameter_min_m": 6.0,
+      "diameter_max_m": null,
+      "space_scope": "EXTERIOR",
+      "clip_start_m": 0.25,
+      "clip_end_m": 15000.0,
+      "lens_min_mm": 18.0,
+      "lens_max_mm": 135.0,
+      "default_lens_mm": 28.0,
+      "clearance_radius_m": 0.25
+    }
+  },
+  "framing_scales": {
+    "EWS": {
+      "target_fill": 0.28,
+      "coverage_min": 0.15,
+      "coverage_max": 0.45,
+      "z_slice": {
+        "standing": [0.0, 1.0],
+        "seated": [0.0, 1.0],
+        "inanimate": [0.0, 1.0]
+      },
+      "use_vertex_filter": false
+    },
+    "WS": {
+      "target_fill": 0.42,
+      "coverage_min": 0.25,
+      "coverage_max": 0.60,
+      "z_slice": {
+        "standing": [-0.04, 1.06],
+        "seated": [-0.04, 1.06],
+        "inanimate": [0.0, 1.0]
+      },
+      "use_vertex_filter": false
+    },
+    "FS": {
+      "target_fill": 0.68,
+      "coverage_min": 0.50,
+      "coverage_max": 0.85,
+      "z_slice": {
+        "standing": [-0.04, 1.06],
+        "seated": [-0.04, 1.06],
+        "inanimate": [0.0, 1.0]
+      },
+      "use_vertex_filter": false
+    },
+    "MS": {
+      "target_fill": 0.74,
+      "coverage_min": 0.55,
+      "coverage_max": 0.88,
+      "z_slice": {
+        "standing": [0.48, 1.04],
+        "seated": [0.32, 1.04],
+        "inanimate": [0.0, 1.0]
+      },
+      "use_vertex_filter": true
+    },
+    "MCU": {
+      "target_fill": 0.76,
+      "coverage_min": 0.58,
+      "coverage_max": 0.88,
+      "z_slice": {
+        "standing": [0.70, 1.04],
+        "seated": [0.58, 1.04],
+        "inanimate": [0.0, 1.0]
+      },
+      "use_vertex_filter": true
+    },
+    "CU": {
+      "target_fill": 0.78,
+      "coverage_min": 0.60,
+      "coverage_max": 0.90,
+      "z_slice": {
+        "standing": [0.82, 1.03],
+        "seated": [0.74, 1.03],
+        "inanimate": [0.0, 1.0]
+      },
+      "use_vertex_filter": true,
+      "min_lens_mm": 50.0
+    }
+  },
+  "presets": {
+    "UNI_ESTABLISH_WIDE": {
+      "category": "universal",
+      "rig_topology": "TOPO_BASE_TRACK",
+      "allowed_scale_profiles": ["SCALE_PROP", "SCALE_SUBJECT", "SCALE_INT_ENV", "SCALE_EXT_ENV"],
+      "supported_framing_scales": ["EWS", "WS"],
+      "default_framing_scale": "WS",
+      "requires_target_count": "1+",
+      "orientation_rule": "TARGET_FORWARD_RELATIVE",
+      "angle_bounds": {
+        "azimuth_deg_range": [-60.0, 60.0],
+        "azimuth_deg_default": 30.0,
+        "elevation_deg_range": [8.0, 25.0],
+        "elevation_deg_default": 15.0,
+        "roll_deg_range": [-5.0, 5.0],
+        "floor_clearance_m": 0.25
+      },
+      "motion_policy": {
+        "allowed_moves": ["STATIC", "DOLLY_IN", "DOLLY_OUT", "SLOW_PAN"],
+        "interpolation_default": "LINEAR",
+        "max_orbit_deg_first_last": 45.0,
+        "max_orbit_deg_continuous": 75.0
+      },
+      "verification_gates": {
+        "edge_margin_min": 0.04,
+        "min_visibility_ratio": 0.78,
+        "max_clearance_hits": 0,
+        "require_eye_ray_clear": false,
+        "elevation_tolerance_deg": 4.0
+      },
+      "fallback_ladder": [
+        {"step": 1, "action": "AZIMUTH_NUDGE", "deltas_deg": [15.0, -15.0, 30.0, -30.0], "preserve_180_axis": false},
+        {"step": 2, "action": "WIDEN_LENS_STEP", "min_lens_mm": 18.0},
+        {"step": 3, "action": "HIDE_RENDER_BACK_WALL", "require_tag": "architecture_enclosure"}
+      ],
+      "export_hints": {
+        "shading_mode": "FLAT_OBJECT_COLOR",
+        "single_mesh_interior_fallback": "STUDIO_CAVITY",
+        "depth_exr_bit_depth": 32,
+        "first_last_bridge_prompt_clause": "wide establishing shot with steady camera motion",
+        "continuous_ref_prompt_camera_clause": ""
+      }
+    },
+    "UNI_HERO_THREE_QUARTER": {
+      "category": "universal",
+      "rig_topology": "TOPO_BASE_TRACK",
+      "allowed_scale_profiles": ["SCALE_MICRO", "SCALE_PROP", "SCALE_SUBJECT", "SCALE_INT_ENV", "SCALE_EXT_ENV"],
+      "supported_framing_scales": ["WS", "FS", "MS", "MCU", "CU"],
+      "default_framing_scale": "FS",
+      "requires_target_count": "1+",
+      "orientation_rule": "TARGET_FORWARD_RELATIVE",
+      "angle_bounds": {
+        "azimuth_deg_range": [-55.0, 55.0],
+        "azimuth_deg_default": 38.0,
+        "elevation_deg_range": [-5.0, 18.0],
+        "elevation_deg_default": 8.0,
+        "roll_deg_range": [-10.0, 10.0],
+        "floor_clearance_m": 0.15
+      },
+      "motion_policy": {
+        "allowed_moves": ["STATIC", "DOLLY_IN", "DOLLY_OUT", "ORBIT_ARC"],
+        "interpolation_default": "LINEAR",
+        "max_orbit_deg_first_last": 55.0,
+        "max_orbit_deg_continuous": 90.0
+      },
+      "verification_gates": {
+        "edge_margin_min": 0.04,
+        "min_visibility_ratio": 0.80,
+        "max_clearance_hits": 0,
+        "require_eye_ray_clear": true,
+        "elevation_tolerance_deg": 4.0
+      },
+      "fallback_ladder": [
+        {"step": 1, "action": "AZIMUTH_NUDGE", "deltas_deg": [15.0, -15.0, 25.0, -25.0], "preserve_180_axis": false},
+        {"step": 2, "action": "WIDEN_LENS_STEP", "min_lens_mm": 24.0},
+        {"step": 3, "action": "HIDE_RENDER_BACK_WALL", "require_tag": "architecture_enclosure"}
+      ],
+      "export_hints": {
+        "shading_mode": "FLAT_OBJECT_COLOR",
+        "single_mesh_interior_fallback": "STUDIO_CAVITY",
+        "depth_exr_bit_depth": 32,
+        "first_last_bridge_prompt_clause": "three-quarter hero shot with smooth steady camera motion",
+        "continuous_ref_prompt_camera_clause": ""
+      }
+    },
+    "UNI_LOW_HERO": {
+      "category": "universal",
+      "rig_topology": "TOPO_BASE_TRACK",
+      "allowed_scale_profiles": ["SCALE_PROP", "SCALE_SUBJECT", "SCALE_INT_ENV", "SCALE_EXT_ENV"],
+      "supported_framing_scales": ["WS", "FS", "MS"],
+      "default_framing_scale": "FS",
+      "requires_target_count": "1+",
+      "orientation_rule": "TARGET_FORWARD_RELATIVE",
+      "aim_z_bias": 0.40,
+      "angle_bounds": {
+        "azimuth_deg_range": [-50.0, 50.0],
+        "azimuth_deg_default": 35.0,
+        "elevation_deg_range": [-28.0, -15.0],
+        "elevation_deg_default": -20.0,
+        "roll_deg_range": [-12.0, 12.0],
+        "floor_clearance_m": 0.15
+      },
+      "motion_policy": {
+        "allowed_moves": ["STATIC", "DOLLY_IN", "DOLLY_OUT", "PUSH_UP"],
+        "interpolation_default": "LINEAR",
+        "max_orbit_deg_first_last": 45.0,
+        "max_orbit_deg_continuous": 75.0
+      },
+      "verification_gates": {
+        "edge_margin_min": 0.04,
+        "min_visibility_ratio": 0.80,
+        "max_clearance_hits": 0,
+        "require_eye_ray_clear": false,
+        "assert_actual_elevation_deg_max": -12.0,
+        "elevation_tolerance_deg": 3.0
+      },
+      "fallback_ladder": [
+        {"step": 1, "action": "WIDEN_LENS_STEP", "min_lens_mm": 24.0},
+        {"step": 2, "action": "AZIMUTH_NUDGE", "deltas_deg": [15.0, -15.0, 30.0, -30.0], "preserve_180_axis": false},
+        {"step": 3, "action": "HIDE_RENDER_BACK_WALL", "require_tag": "architecture_enclosure"}
+      ],
+      "export_hints": {
+        "shading_mode": "FLAT_OBJECT_COLOR",
+        "single_mesh_interior_fallback": "STUDIO_CAVITY",
+        "depth_exr_bit_depth": 32,
+        "first_last_bridge_prompt_clause": "low-angle upward hero shot with steady camera motion",
+        "continuous_ref_prompt_camera_clause": ""
+      }
+    },
+    "UNI_HIGH_OVERVIEW": {
+      "category": "universal",
+      "rig_topology": "TOPO_BASE_TRACK",
+      "allowed_scale_profiles": ["SCALE_PROP", "SCALE_SUBJECT", "SCALE_INT_ENV", "SCALE_EXT_ENV"],
+      "supported_framing_scales": ["EWS", "WS", "FS"],
+      "default_framing_scale": "WS",
+      "requires_target_count": "1+",
+      "orientation_rule": "TARGET_FORWARD_RELATIVE",
+      "angle_bounds": {
+        "azimuth_deg_range": [-60.0, 60.0],
+        "azimuth_deg_default": 35.0,
+        "elevation_deg_range": [30.0, 55.0],
+        "elevation_deg_default": 42.0,
+        "roll_deg_range": [-5.0, 5.0],
+        "floor_clearance_m": 0.20
+      },
+      "motion_policy": {
+        "allowed_moves": ["STATIC", "CRANE_UP", "CRANE_DOWN", "ORBIT_ARC"],
+        "interpolation_default": "LINEAR",
+        "max_orbit_deg_first_last": 45.0,
+        "max_orbit_deg_continuous": 90.0
+      },
+      "verification_gates": {
+        "edge_margin_min": 0.04,
+        "min_visibility_ratio": 0.78,
+        "max_clearance_hits": 0,
+        "require_eye_ray_clear": false,
+        "elevation_tolerance_deg": 4.0
+      },
+      "fallback_ladder": [
+        {"step": 1, "action": "AZIMUTH_NUDGE", "deltas_deg": [20.0, -20.0, 40.0, -40.0], "preserve_180_axis": false},
+        {"step": 2, "action": "HIDE_RENDER_BACK_WALL", "require_tag": "architecture_ceiling"},
+        {"step": 3, "action": "WIDEN_LENS_STEP", "min_lens_mm": 20.0}
+      ],
+      "export_hints": {
+        "shading_mode": "FLAT_OBJECT_COLOR",
+        "single_mesh_interior_fallback": "STUDIO_CAVITY",
+        "depth_exr_bit_depth": 32,
+        "first_last_bridge_prompt_clause": "high-angle overview shot with steady camera motion",
+        "continuous_ref_prompt_camera_clause": ""
+      }
+    },
+    "SPEC_ARCH_2PT": {
+      "category": "specialized",
+      "rig_topology": "TOPO_ARCH_2PT",
+      "allowed_scale_profiles": ["SCALE_INT_ENV", "SCALE_EXT_ENV"],
+      "supported_framing_scales": ["EWS", "WS", "FS"],
+      "default_framing_scale": "WS",
+      "requires_target_count": "1+",
+      "orientation_rule": "TARGET_FORWARD_RELATIVE",
+      "angle_bounds": {
+        "azimuth_deg_range": [-45.0, 45.0],
+        "azimuth_deg_default": 0.0,
+        "elevation_deg_range": [0.0, 0.0],
+        "elevation_deg_default": 0.0,
+        "roll_deg_range": [0.0, 0.0],
+        "floor_clearance_m": 0.30,
+        "max_shift_y": 0.45
+      },
+      "motion_policy": {
+        "allowed_moves": ["STATIC", "LEVEL_DOLLY", "TRUCK"],
+        "interpolation_default": "LINEAR",
+        "max_orbit_deg_first_last": 0.0,
+        "max_orbit_deg_continuous": 0.0
+      },
+      "verification_gates": {
+        "edge_margin_min": 0.03,
+        "min_visibility_ratio": 0.80,
+        "max_clearance_hits": 0,
+        "require_eye_ray_clear": false,
+        "max_vertical_tilt_deg": 0.5
+      },
+      "fallback_ladder": [
+        {"step": 1, "action": "WIDEN_LENS_STEP", "min_lens_mm": 18.0},
+        {"step": 2, "action": "HIDE_RENDER_BACK_WALL", "require_tag": "architecture_enclosure"},
+        {"step": 3, "action": "ESCALATE_PRESET", "target_preset_id": "UNI_ESTABLISH_WIDE"}
+      ],
+      "export_hints": {
+        "shading_mode": "STUDIO_CAVITY",
+        "single_mesh_interior_fallback": "STUDIO_CAVITY",
+        "depth_exr_bit_depth": 32,
+        "first_last_bridge_prompt_clause": "level architectural two-point perspective shot",
+        "continuous_ref_prompt_camera_clause": ""
+      }
+    },
+    "SPEC_RELATIONAL_OTS": {
+      "category": "specialized",
+      "rig_topology": "TOPO_RELATIONAL_OTS",
+      "allowed_scale_profiles": ["SCALE_SUBJECT"],
+      "supported_framing_scales": ["MS", "MCU"],
+      "default_framing_scale": "MCU",
+      "requires_target_count": "2",
+      "orientation_rule": "LINE_OF_ACTION_LOCKED",
+      "angle_bounds": {
+        "azimuth_deg_range": [-25.0, 25.0],
+        "azimuth_deg_default": 15.0,
+        "elevation_deg_range": [-5.0, 8.0],
+        "elevation_deg_default": 0.0,
+        "roll_deg_range": [-3.0, 3.0],
+        "floor_clearance_m": 0.30
+      },
+      "motion_policy": {
+        "allowed_moves": ["STATIC", "DOLLY_IN"],
+        "interpolation_default": "LINEAR",
+        "max_orbit_deg_first_last": 10.0,
+        "max_orbit_deg_continuous": 15.0
+      },
+      "verification_gates": {
+        "edge_margin_min": 0.03,
+        "min_visibility_ratio": 0.78,
+        "max_clearance_hits": 0,
+        "require_eye_ray_clear": true,
+        "min_screen_separation": 0.30,
+        "min_fg_bg_depth_ratio": 2.5
+      },
+      "fallback_ladder": [
+        {"step": 1, "action": "AZIMUTH_NUDGE", "deltas_deg": [8.0, 15.0], "preserve_180_axis": true},
+        {"step": 2, "action": "WIDEN_LENS_STEP", "min_lens_mm": 35.0},
+        {"step": 3, "action": "HIDE_RENDER_BACK_WALL", "require_tag": "architecture_enclosure"}
+      ],
+      "export_hints": {
+        "shading_mode": "FLAT_OBJECT_COLOR",
+        "single_mesh_interior_fallback": "STUDIO_CAVITY",
+        "depth_exr_bit_depth": 32,
+        "first_last_bridge_prompt_clause": "over-the-shoulder dialogue shot with stable framing",
+        "continuous_ref_prompt_camera_clause": ""
+      }
+    },
+    "SPEC_ZENITH_POLE": {
+      "category": "specialized",
+      "rig_topology": "TOPO_ZENITH_POLE",
+      "allowed_scale_profiles": ["SCALE_MICRO", "SCALE_PROP", "SCALE_SUBJECT", "SCALE_INT_ENV", "SCALE_EXT_ENV"],
+      "supported_framing_scales": ["WS", "FS", "MS"],
+      "default_framing_scale": "FS",
+      "requires_target_count": "1+",
+      "orientation_rule": "TARGET_FORWARD_RELATIVE",
+      "angle_bounds": {
+        "azimuth_deg_range": [-180.0, 180.0],
+        "azimuth_deg_default": 0.0,
+        "elevation_deg_range": [65.0, 115.0],
+        "elevation_deg_default": 90.0,
+        "roll_deg_range": [-180.0, 180.0],
+        "floor_clearance_m": 0.20
+      },
+      "motion_policy": {
+        "allowed_moves": ["STATIC", "ORBIT_ARC", "VERTICAL_PULL"],
+        "interpolation_default": "LINEAR",
+        "max_orbit_deg_first_last": 45.0,
+        "max_orbit_deg_continuous": 90.0
+      },
+      "verification_gates": {
+        "edge_margin_min": 0.04,
+        "min_visibility_ratio": 0.80,
+        "max_clearance_hits": 0,
+        "require_eye_ray_clear": false,
+        "max_up_vector_step_deg": 5.0
+      },
+      "fallback_ladder": [
+        {"step": 1, "action": "HIDE_RENDER_BACK_WALL", "require_tag": "architecture_ceiling"},
+        {"step": 2, "action": "WIDEN_LENS_STEP", "min_lens_mm": 24.0},
+        {"step": 3, "action": "ESCALATE_PRESET", "target_preset_id": "UNI_HIGH_OVERVIEW"}
+      ],
+      "export_hints": {
+        "shading_mode": "STUDIO_CAVITY",
+        "single_mesh_interior_fallback": "STUDIO_CAVITY",
+        "depth_exr_bit_depth": 32,
+        "requires_aux_depth_pass": true,
+        "first_last_bridge_prompt_clause": "overhead top-down shot with steady motion",
+        "continuous_ref_prompt_camera_clause": ""
+      }
+    },
+    "SPEC_ATTACHED_POV": {
+      "category": "specialized",
+      "rig_topology": "TOPO_ATTACHED_POV",
+      "allowed_scale_profiles": ["SCALE_SUBJECT"],
+      "supported_framing_scales": ["WS", "FS"],
+      "default_framing_scale": "WS",
+      "requires_target_count": "1",
+      "orientation_rule": "TARGET_FORWARD_RELATIVE",
+      "angle_bounds": {
+        "azimuth_deg_range": [-15.0, 15.0],
+        "azimuth_deg_default": 0.0,
+        "elevation_deg_range": [-15.0, 15.0],
+        "elevation_deg_default": 0.0,
+        "roll_deg_range": [-8.0, 8.0],
+        "floor_clearance_m": 0.05
+      },
+      "motion_policy": {
+        "allowed_moves": ["FOLLOW_SOCKET"],
+        "interpolation_default": "LINEAR",
+        "max_orbit_deg_first_last": 0.0,
+        "max_orbit_deg_continuous": 0.0
+      },
+      "verification_gates": {
+        "edge_margin_min": 0.0,
+        "min_visibility_ratio": 0.70,
+        "max_clearance_hits": 0,
+        "require_eye_ray_clear": false,
+        "require_pov_foreground_anchor": true
+      },
+      "fallback_ladder": [
+        {"step": 1, "action": "WIDEN_LENS_STEP", "min_lens_mm": 20.0},
+        {"step": 2, "action": "ESCALATE_PRESET", "target_preset_id": "SPEC_TRACK_DYNAMIC"}
+      ],
+      "export_hints": {
+        "shading_mode": "FLAT_OBJECT_COLOR",
+        "single_mesh_interior_fallback": "STUDIO_CAVITY",
+        "depth_exr_bit_depth": 32,
+        "first_last_bridge_prompt_clause": "first-person mounted perspective with foreground frame anchor",
+        "continuous_ref_prompt_camera_clause": ""
+      }
+    },
+    "SPEC_TRACK_DYNAMIC": {
+      "category": "specialized",
+      "rig_topology": "TOPO_TRACK_DYNAMIC",
+      "allowed_scale_profiles": ["SCALE_PROP", "SCALE_SUBJECT", "SCALE_EXT_ENV"],
+      "supported_framing_scales": ["WS", "FS", "MS"],
+      "default_framing_scale": "FS",
+      "requires_target_count": "1+",
+      "orientation_rule": "TARGET_FORWARD_RELATIVE",
+      "angle_bounds": {
+        "azimuth_deg_range": [-135.0, 135.0],
+        "azimuth_deg_default": 45.0,
+        "elevation_deg_range": [-10.0, 25.0],
+        "elevation_deg_default": 10.0,
+        "roll_deg_range": [-8.0, 8.0],
+        "floor_clearance_m": 0.20
+      },
+      "motion_policy": {
+        "allowed_moves": ["CHASE", "LATERAL_TRACK"],
+        "interpolation_default": "LINEAR",
+        "velocity_lead_fraction": 0.12,
+        "audit_sample_frames": 7,
+        "max_orbit_deg_first_last": 35.0,
+        "max_orbit_deg_continuous": 60.0
+      },
+      "verification_gates": {
+        "edge_margin_min": 0.04,
+        "min_visibility_ratio": 0.78,
+        "max_clearance_hits": 0,
+        "require_eye_ray_clear": false,
+        "min_passing_frame_ratio": 0.95
+      },
+      "fallback_ladder": [
+        {"step": 1, "action": "AZIMUTH_NUDGE", "deltas_deg": [20.0, -20.0], "preserve_180_axis": false},
+        {"step": 2, "action": "WIDEN_LENS_STEP", "min_lens_mm": 24.0},
+        {"step": 3, "action": "ESCALATE_PRESET", "target_preset_id": "UNI_HIGH_OVERVIEW"}
+      ],
+      "export_hints": {
+        "shading_mode": "FLAT_OBJECT_COLOR",
+        "single_mesh_interior_fallback": "STUDIO_CAVITY",
+        "depth_exr_bit_depth": 32,
+        "first_last_bridge_prompt_clause": "dynamic tracking follow shot with steady parallax",
+        "continuous_ref_prompt_camera_clause": ""
+      }
+    },
+    "SPEC_ARC_PENDULUM": {
+      "category": "specialized",
+      "rig_topology": "TOPO_ARC_PENDULUM",
+      "allowed_scale_profiles": ["SCALE_PROP", "SCALE_SUBJECT", "SCALE_EXT_ENV"],
+      "supported_framing_scales": ["WS", "FS"],
+      "default_framing_scale": "FS",
+      "requires_target_count": "1+",
+      "orientation_rule": "TARGET_FORWARD_RELATIVE",
+      "angle_bounds": {
+        "azimuth_deg_range": [-90.0, 90.0],
+        "azimuth_deg_default": 0.0,
+        "elevation_deg_range": [-85.0, 85.0],
+        "elevation_deg_default": 30.0,
+        "roll_deg_range": [-15.0, 15.0],
+        "floor_clearance_m": 0.25
+      },
+      "motion_policy": {
+        "allowed_moves": ["SWING_ARC", "FREEFALL_TRACK"],
+        "interpolation_default": "BEZIER",
+        "max_orbit_deg_first_last": 45.0,
+        "max_orbit_deg_continuous": 90.0
+      },
+      "verification_gates": {
+        "edge_margin_min": 0.04,
+        "min_visibility_ratio": 0.78,
+        "max_clearance_hits": 0,
+        "require_eye_ray_clear": false,
+        "max_up_vector_step_deg": 5.0
+      },
+      "fallback_ladder": [
+        {"step": 1, "action": "WIDEN_LENS_STEP", "min_lens_mm": 24.0},
+        {"step": 2, "action": "ESCALATE_PRESET", "target_preset_id": "SPEC_ZENITH_POLE"}
+      ],
+      "export_hints": {
+        "shading_mode": "STUDIO_CAVITY",
+        "single_mesh_interior_fallback": "STUDIO_CAVITY",
+        "depth_exr_bit_depth": 32,
+        "requires_aux_depth_pass": true,
+        "first_last_bridge_prompt_clause": "smooth vertical arc camera sweep",
+        "continuous_ref_prompt_camera_clause": ""
+      }
+    }
+  }
+}
