@@ -187,7 +187,7 @@
         "elevation_deg_range": [-5.0, 18.0],
         "elevation_deg_default": 8.0,
         "roll_deg_range": [-10.0, 10.0],
-        "floor_clearance_m": 0.15
+        "floor_clearance_m": 0.20
       },
       "motion_policy": {
         "allowed_moves": ["STATIC", "DOLLY_IN", "DOLLY_OUT", "ORBIT_ARC"],
@@ -223,14 +223,15 @@
       "default_framing_scale": "FS",
       "requires_target_count": "1+",
       "orientation_rule": "TARGET_FORWARD_RELATIVE",
-      "aim_z_bias": 0.40,
+      "aim_z_bias": 0.65,
+      "preferred_lens_mm": 28.0,
       "angle_bounds": {
         "azimuth_deg_range": [-50.0, 50.0],
         "azimuth_deg_default": 35.0,
         "elevation_deg_range": [-28.0, -15.0],
         "elevation_deg_default": -20.0,
         "roll_deg_range": [-12.0, 12.0],
-        "floor_clearance_m": 0.15
+        "floor_clearance_m": 0.20
       },
       "motion_policy": {
         "allowed_moves": ["STATIC", "DOLLY_IN", "DOLLY_OUT", "PUSH_UP"],

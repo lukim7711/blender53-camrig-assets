@@ -40,6 +40,55 @@ def _compute_ray_from_target_basis(
     return ray_dir, look_horiz
 
 
+def _apply_pose_and_eval(
+    scene: bpy.types.Scene,
+    depsgraph: bpy.types.Depsgraph,
+    rig: dict[str, bpy.types.Object],
+    datum: Vector,
+    ray_dir: Vector,
+    dist: float,
+    floor_z: float | None,
+    floor_clearance_m: float,
+    apply_2pt_shift: bool,
+    aspect: float,
+) -> tuple[bpy.types.Object, bool]:
+    """Apply pivot offset (with floor clamp), optional 2pt shift, and return fresh cam_eval."""
+    cam_obj = rig["camera"]
+    cam_data = cam_obj.data
+    local_offset = ray_dir * dist
+    floor_constrained = False
+
+    if floor_z is not None:
+        min_local_z = (floor_z + floor_clearance_m) - datum.z
+        if local_offset.z < min_local_z:
+            local_offset.z = min_local_z
+            floor_constrained = True
+
+    rig["pivot"].location = local_offset
+
+    if apply_2pt_shift:
+        cam_data.shift_y = 0.0
+        flat_fwd = Vector((-local_offset.x, -local_offset.y, 0.0))
+        yaw = math.atan2(-flat_fwd.x, flat_fwd.y) if flat_fwd.length > 1e-5 else 0.0
+        rig["aim_carrier"].rotation_euler = (math.radians(90.0), 0.0, yaw)
+
+    depsgraph.update()
+    cam_eval = cam_obj.evaluated_get(depsgraph)
+
+    if apply_2pt_shift:
+        ndc_datum = world_to_camera_view(scene, cam_eval, datum)
+        sy = ndc_datum.y - 0.5
+        if cam_data.sensor_fit == "HORIZONTAL" or (
+            cam_data.sensor_fit == "AUTO" and aspect > 1.0
+        ):
+            sy /= aspect
+        cam_data.shift_y = max(-0.45, min(0.45, sy))
+        depsgraph.update()
+        cam_eval = cam_obj.evaluated_get(depsgraph)
+
+    return cam_eval, floor_constrained
+
+
 def solve_iterative_framing(
     scene: bpy.types.Scene,
     depsgraph: bpy.types.Depsgraph,
@@ -54,13 +103,13 @@ def solve_iterative_framing(
     target_fill: float = 0.70,
     edge_margin_min: float = 0.04,
     floor_z: float | None = 0.0,
-    floor_clearance_m: float = 0.15,
+    floor_clearance_m: float = 0.20,
     apply_2pt_shift: bool = False,
-    iterations: int = 8,
+    iterations: int = 10,
 ) -> dict[str, float | bool]:
     """
     Iteratively solve exact camera distance using actual projected span (max-min)
-    plus edge-margin enforcement (Audit A10) and floor-aware lens widening (Audit A8).
+    plus edge-margin enforcement, smooth floor-safe lens widening, and final pose sync.
     """
     cam_obj = rig["camera"]
     cam_data = cam_obj.data
@@ -88,48 +137,23 @@ def solve_iterative_framing(
 
     floor_constrained = False
     for _ in range(iterations):
-        local_offset = ray_dir * dist
-        if floor_z is not None:
-            min_local_z = (floor_z + floor_clearance_m) - datum.z
-            if local_offset.z < min_local_z:
-                floor_constrained = True
-                if ray_dir.z < -1e-4 and active_lens > lens_min_mm + 0.5:
-                    max_dist_for_el = abs(min_local_z / ray_dir.z)
-                    if dist > max_dist_for_el:
-                        scale_ratio = max_dist_for_el / max(dist, 1e-4)
-                        active_lens = max(lens_min_mm, active_lens * scale_ratio)
-                        cam_data.lens = active_lens
-                        dist = max_dist_for_el
-                        local_offset = ray_dir * dist
-                if local_offset.z < min_local_z:
-                    local_offset.z = min_local_z
-
-        rig["pivot"].location = local_offset
-
-        if apply_2pt_shift:
-            cam_data.shift_y = 0.0
-            flat_fwd = Vector((-local_offset.x, -local_offset.y, 0.0))
-            yaw = math.atan2(-flat_fwd.x, flat_fwd.y) if flat_fwd.length > 1e-5 else 0.0
-            rig["aim_carrier"].rotation_euler = (math.radians(90.0), 0.0, yaw)
-
-        depsgraph.update()
-        cam_eval = cam_obj.evaluated_get(depsgraph)
-
-        if apply_2pt_shift:
-            ndc_datum = world_to_camera_view(scene, cam_eval, datum)
-            sy = ndc_datum.y - 0.5
-            if cam_data.sensor_fit == "HORIZONTAL" or (
-                cam_data.sensor_fit == "AUTO" and aspect > 1.0
-            ):
-                sy /= aspect
-            cam_data.shift_y = max(-0.45, min(0.45, sy))
-            depsgraph.update()
-            cam_eval = cam_obj.evaluated_get(depsgraph)
+        cam_eval, is_floor_clamped = _apply_pose_and_eval(
+            scene, depsgraph, rig, datum, ray_dir, dist,
+            floor_z, floor_clearance_m, apply_2pt_shift, aspect,
+        )
+        if is_floor_clamped:
+            floor_constrained = True
+            # Gently widen lens (max 15% per step) to pull camera closer and preserve low-angle pitch
+            if ray_dir.z < -1e-4 and active_lens > lens_min_mm + 0.5:
+                active_lens = max(lens_min_mm, active_lens * 0.85)
+                cam_data.lens = active_lens
+                depsgraph.update()
+                cam_eval = cam_obj.evaluated_get(depsgraph)
 
         ndcs = [world_to_camera_view(scene, cam_eval, p) for p in pts]
         min_z = min(v.z for v in ndcs)
         if min_z <= cam_data.clip_start * 1.25:
-            dist *= 1.8
+            dist *= 1.6
             continue
 
         u_min = min(v.x for v in ndcs)
@@ -149,22 +173,34 @@ def solve_iterative_framing(
             0.0,
         )
         if overflow > 0.0:
-            scale_factor = max(scale_factor, 1.0 + overflow * 2.2)
+            scale_factor = max(scale_factor, 1.0 + overflow * 2.0)
 
-        dist *= max(0.5, min(2.0, scale_factor))
+        # Damped update prevents oscillation
+        step_scale = max(0.55, min(1.8, scale_factor))
+        if abs(step_scale - 1.0) < 0.005:
+            break
+        dist *= step_scale
 
-    depsgraph.update()
-    cam_eval = cam_obj.evaluated_get(depsgraph)
+    # Mandatory final pose sync so reported distance_m matches evaluated camera 100%
+    cam_eval, final_floor_clamped = _apply_pose_and_eval(
+        scene, depsgraph, rig, datum, ray_dir, dist,
+        floor_z, floor_clearance_m, apply_2pt_shift, aspect,
+    )
+    floor_constrained = floor_constrained or final_floor_clamped
+
     final_ndcs = [world_to_camera_view(scene, cam_eval, p) for p in pts]
     us = [v.x for v in final_ndcs]
     vs = [v.y for v in final_ndcs]
     zs = [v.z for v in final_ndcs]
 
-    to_cam = (cam_eval.matrix_world.translation - datum).normalized()
+    cam_world = cam_eval.matrix_world.translation
+    actual_dist = (cam_world - datum).length
+    to_cam = (cam_world - datum).normalized()
     actual_el_deg = math.degrees(math.asin(max(-1.0, min(1.0, to_cam.z))))
 
     return {
-        "distance_m": round(dist, 4),
+        "distance_m": round(actual_dist, 4),
+        "camera_z_m": round(cam_world.z, 4),
         "lens_mm": round(cam_data.lens, 2),
         "actual_elevation_deg": round(actual_el_deg, 2),
         "floor_constrained": floor_constrained,

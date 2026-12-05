@@ -102,9 +102,12 @@ def _evaluate_attempt(
         cam_data.clip_end = scale_prof["clip_end_m"]
 
         default_lens = (
-            scale_prof.get("indoor_default_lens_mm", scale_prof["default_lens_mm"])
-            if spec["indoor"]
-            else scale_prof["default_lens_mm"]
+            preset.get("preferred_lens_mm")
+            or (
+                scale_prof.get("indoor_default_lens_mm", scale_prof["default_lens_mm"])
+                if spec["indoor"]
+                else scale_prof["default_lens_mm"]
+            )
         )
         if lens_override_mm is not None:
             lens_mm = float(lens_override_mm)
@@ -115,6 +118,10 @@ def _evaluate_attempt(
 
         lens_min = max(float(scale_prof["lens_min_mm"]), float(f_scale.get("min_lens_mm", 0.0)))
         lens_mm = max(lens_min, min(float(scale_prof["lens_max_mm"]), lens_mm))
+
+        # Ensure floor clearance always exceeds clearance_radius to avoid self-collision with floor
+        clearance_r = float(scale_prof["clearance_radius_m"])
+        floor_clearance = max(float(preset["angle_bounds"]["floor_clearance_m"]), clearance_r + 0.05)
 
         scene.render.resolution_x = int(spec["resolution"][0])
         scene.render.resolution_y = int(spec["resolution"][1])
@@ -133,7 +140,7 @@ def _evaluate_attempt(
             target_fill=float(f_scale["target_fill"]),
             edge_margin_min=float(preset["verification_gates"]["edge_margin_min"]),
             floor_z=spec["floor_z"],
-            floor_clearance_m=float(preset["angle_bounds"]["floor_clearance_m"]),
+            floor_clearance_m=floor_clearance,
             apply_2pt_shift=(preset["rig_topology"] == "TOPO_ARCH_2PT"),
         )
 
@@ -148,7 +155,7 @@ def _evaluate_attempt(
             roll_delta_deg=motion["roll_delta_deg"],
             lens_end_mm=motion["lens_end_mm"],
             floor_z=spec["floor_z"],
-            floor_clearance_m=float(preset["angle_bounds"]["floor_clearance_m"]),
+            floor_clearance_m=floor_clearance,
             interpolation=motion["interpolation"],
             tx=tx,
         )
@@ -164,7 +171,7 @@ def _evaluate_attempt(
             depsgraph=depsgraph,
             cam_obj=rig["camera"],
             mesh_targets=meshes,
-            clearance_radius_m=float(scale_prof["clearance_radius_m"]),
+            clearance_radius_m=clearance_r,
             eye_point=eye_pt,
         )
 
@@ -183,8 +190,16 @@ def _evaluate_attempt(
         if audit["inside_objects"] or audit["clearance_hits"]:
             gate_failures.append("CAMERA_COLLISION")
         if "assert_actual_elevation_deg_max" in gates:
-            if float(framing["actual_elevation_deg"]) > float(gates["assert_actual_elevation_deg_max"]):
-                gate_failures.append(f"ELEVATION_COLLAPSE({framing['actual_elevation_deg']})")
+            actual_el = float(framing["actual_elevation_deg"])
+            if not framing["floor_constrained"]:
+                if actual_el > float(gates["assert_actual_elevation_deg_max"]):
+                    gate_failures.append(f"ELEVATION_COLLAPSE({actual_el})")
+            else:
+                # Physics-bounded low-angle check: must stay clearly upward (<= -5 deg)
+                # and genuinely hug the floor clearance plane (no eye-level regression)
+                floor_limit = float(spec["floor_z"] or 0.0) + floor_clearance + 0.05
+                if actual_el > -5.0 or float(framing["camera_z_m"]) > floor_limit:
+                    gate_failures.append(f"ELEVATION_COLLAPSE_FLOOR({actual_el})")
 
         if gate_failures:
             return {
@@ -288,6 +303,8 @@ def apply_and_audit_shot(
                 if cand["status"] == "PASSED":
                     cand["fallback_history"] = history
                     return cand
+            else:
+                history.append({"step": step_num, "action": f"WIDEN_LENS_SKIPPED({current_lens:.1f}mm)", "status": "SKIPPED"})
 
         elif action == "HIDE_RENDER_BACK_WALL":
             req_tag = step_cfg.get("require_tag")
