@@ -168,7 +168,8 @@ def run_d3_workshop_pillars(results: list[dict], failures: list[str]) -> None:
     scene = reset_scene_192()
     add_box(scene, "Floor", (12.0, 12.0, 0.05), (0.0, 0.0, -0.025))
     add_box(scene, "Workbench_Prop", (0.9, 0.6, 0.8), (0.0, 0.0, 0.4))
-    add_box(scene, "Pillar_Blocker", (0.55, 0.55, 2.8), (0.95, -1.25, 1.4))
+    # Placed directly on the default +38 deg azimuth sightline (-X, -Y quadrant for -Y forward)
+    add_box(scene, "Pillar_Blocker", (0.65, 0.65, 2.8), (-0.95, -1.25, 1.4))
 
     spec = {
         "shot_id": "D3_WORKSHOP",
